@@ -3727,6 +3727,92 @@ final class WorkspaceTests: XCTestCase {
         }
     }
 
+    // Test that moving a local package keeps the resolved versions of its
+    // remote dependencies when they still satisfy the new requirements.
+    func testLocalPathChangeKeepsResolvedVersions() async throws {
+        let sandbox = AbsolutePath("/tmp/ws/")
+        let fs = InMemoryFileSystem()
+
+        let workspace = try await MockWorkspace(
+            sandbox: sandbox,
+            fileSystem: fs,
+            roots: [
+                MockPackage(
+                    name: "Root",
+                    targets: [
+                        MockTarget(name: "Root", dependencies: []),
+                    ],
+                    products: [],
+                    dependencies: []
+                ),
+            ],
+            packages: [
+                MockPackage(
+                    name: "One",
+                    targets: [
+                        MockTarget(name: "One", dependencies: [.product(name: "Bar", package: "bar")]),
+                    ],
+                    products: [
+                        MockProduct(name: "One", modules: ["One"]),
+                    ],
+                    dependencies: [
+                        .sourceControl(url: "https://localhost/org/bar", requirement: .exact("1.0.0")),
+                    ],
+                    versions: [nil]
+                ),
+                MockPackage(
+                    name: "Two",
+                    targets: [
+                        MockTarget(name: "Two", dependencies: [.product(name: "Bar", package: "bar")]),
+                    ],
+                    products: [
+                        MockProduct(name: "Two", modules: ["Two"]),
+                    ],
+                    dependencies: [
+                        .sourceControl(url: "https://localhost/org/bar", requirement: .upToNextMajor(from: "1.0.0")),
+                    ],
+                    versions: [nil]
+                ),
+                MockPackage(
+                    name: "Bar",
+                    url: "https://localhost/org/bar",
+                    targets: [
+                        MockTarget(name: "Bar"),
+                    ],
+                    products: [
+                        MockProduct(name: "Bar", modules: ["Bar"]),
+                    ],
+                    versions: ["1.0.0", "1.1.0"]
+                ),
+            ]
+        )
+
+        var deps: [MockDependency] = [
+            .fileSystem(path: "./One", products: .specific(["One"])),
+        ]
+        try await workspace.checkPackageGraph(roots: ["Root"], deps: deps) { _, diagnostics in
+            XCTAssertNoDiagnostics(diagnostics)
+        }
+        await workspace.checkManagedDependencies { result in
+            result.check(dependency: "bar", at: .checkout(.version("1.0.0")))
+        }
+
+        // Move the local package while the workspace state is kept.
+        deps = [
+            .fileSystem(path: "./Two", products: .specific(["Two"])),
+        ]
+        try await workspace.checkPackageGraph(roots: ["Root"], deps: deps) { _, diagnostics in
+            XCTAssertNoDiagnostics(diagnostics)
+        }
+        await workspace.checkManagedDependencies { result in
+            result.check(dependency: "two", at: .local)
+            result.check(dependency: "bar", at: .checkout(.version("1.0.0")))
+        }
+        workspace.checkResolved { result in
+            result.check(dependency: "bar", at: .checkout(.version("1.0.0")))
+        }
+    }
+
     // Test that switching between two same local packages placed at
     // different locations works correctly.
     func testDependencySwitchLocalWithSameIdentity() async throws {
