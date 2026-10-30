@@ -2407,6 +2407,30 @@ struct PIFBuilderTests {
         }
     }
 
+    /// Private headers (outside `include/`) need not be self-contained, so they must not be handed to
+    /// symbol graph extraction, which parses each header in the headers build phase on its own.
+    @Test func cFamilyPrivateHeadersNotAddedToHeadersBuildPhase() async throws {
+        try await withGeneratedPIF(fromFixture: "CFamilyTargets/CLibraryPrivateHeader") { pif, observabilitySystem, _ in
+            #expect(observabilitySystem.diagnostics.filter { $0.severity == .error }.isEmpty)
+
+            let project = try pif.workspace.project(named: "CLibraryPrivateHeader")
+            let target = try project.target(named: "CLib")
+            let headersPhase: ProjectModel.HeadersBuildPhase = try #require(
+                target.common.buildPhases.compactMap({
+                    guard case let .headers(phase) = $0 else { return nil }
+                    return phase
+                }).only,
+                "Expected exactly one headers build phase for CLib"
+            )
+
+            let headerNames: [String] = headersPhase.files.compactMap {
+                guard case .reference(id: let refId) = $0.ref else { return nil }
+                return try? project.underlying.mainGroup.findSource(ref: refId)?.basename
+            }
+            #expect(headerNames == ["clib.h"])
+        }
+    }
+
     /// Regression test: a build tool plugin and its executable tool live in the same dependency
     /// package, but the executable product has a different name than its underlying target.
     ///

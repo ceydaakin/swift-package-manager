@@ -795,7 +795,12 @@ extension PackagePIFProjectBuilder {
         // for symbol graph generation. For non-swift API that will be done using TAPI and
         // a build setting to instruct it to use project visible header files. In the future
         // it may be possible to add public header files with public header visibility.
-        for headerPath in headerFiles {
+        // Only public headers (under the include directory) are added: symbol graph extraction parses each
+        // header on its own, and private headers need not be self-contained (#10658).
+        let publicHeaderFiles = headerFiles.filter { headerPath in
+            sourceModule.includeDirAbsolutePath.map { headerPath.isDescendant(of: $0) } ?? false
+        }
+        for headerPath in publicHeaderFiles {
             let headerFileRef = sourceFileGroup
                 .addFileReference { id in
                     FileReference(id: id, path: headerPath.pathString, pathBase: .absolute)
