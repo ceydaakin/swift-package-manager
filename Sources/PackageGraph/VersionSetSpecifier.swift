@@ -104,7 +104,10 @@ extension VersionSetSpecifier {
         case 1:
             let range = ranges[0]
             // FIXME: Can we avoid this? testConflict1 goes into a loop if we don't do this.
-            if range.lowerBound.nextPatch() == range.upperBound {
+            // Pre-releases stay ranges: `.exact` is checked with `contains(version:)`, which leaves them out of
+            // release-only ranges, but range intersections are numeric. Turning `1.1.0-next.1..<1.1.0-next.1.0`
+            // into `.exact` made it stop overlapping `1.0.0..<2.0.0` and the resolver threw an `InternalError`.
+            if range.lowerBound.nextPatch() == range.upperBound && range.lowerBound.prereleaseIdentifiers.isEmpty {
                 return .exact(range.lowerBound)
             }
             return .range(range)

@@ -3355,6 +3355,62 @@ final class PubGrubBacktrackTests: XCTestCase {
             ("b", .version("1.9.9-prerelease-20240702"))
         ])
     }
+
+    /// https://github.com/swiftlang/swift-package-manager/issues/10763
+    func testPrereleaseRootRequirementWithSharedDependencyNewMajor() async throws {
+        try builder.serve("core", at: "1.0.0", with: [
+            "core": ["logging": (.versionSet(.range("1.0.0" ..< "2.0.0")), .specific(["logging"]))],
+        ])
+        try builder.serve("core", at: "1.1.0-next.1", with: [
+            "core": ["logging": (.versionSet(.range("1.0.0" ..< "2.0.0")), .specific(["logging"]))],
+        ])
+        try builder.serve("logging", at: "1.0.0")
+        try builder.serve("logging", at: "2.0.0")
+        try builder.serve("metadata", at: "1.0.0", with: [
+            "metadata": ["core": (.versionSet(.range("1.0.0" ..< "2.0.0")), .specific(["core"]))],
+        ])
+
+        let resolver = builder.create()
+        let dependencies = try builder.create(dependencies: [
+            "core": (.versionSet(.range("1.1.0-next.1" ..< "2.0.0")), .specific(["core"])),
+            "logging": (.versionSet(.range("1.0.0" ..< "3.0.0")), .specific(["logging"])),
+            "metadata": (.versionSet(.range("1.0.0" ..< "2.0.0")), .specific(["metadata"])),
+        ])
+
+        await AssertResult(resolver.solve(constraints: dependencies), [
+            ("core", .version("1.1.0-next.1")),
+            ("logging", .version("1.0.0")),
+            ("metadata", .version("1.0.0")),
+        ])
+    }
+
+    /// https://github.com/swiftlang/swift-package-manager/issues/10763
+    func testPrereleaseOfNextMajorWithSharedDependencyPatchRelease() async throws {
+        try builder.serve("core", at: "1.0.0", with: [
+            "core": ["logging": (.versionSet(.exact("1.0.0")), .specific(["logging"]))],
+        ])
+        try builder.serve("core", at: "2.0.0-next.1", with: [
+            "core": ["logging": (.versionSet(.exact("1.0.0")), .specific(["logging"]))],
+        ])
+        try builder.serve("logging", at: "1.0.0")
+        try builder.serve("logging", at: "1.0.1")
+        try builder.serve("metadata", at: "1.0.0", with: [
+            "metadata": ["core": (.versionSet(.range("1.0.0" ..< "3.0.0")), .specific(["core"]))],
+        ])
+
+        let resolver = builder.create()
+        let dependencies = try builder.create(dependencies: [
+            "core": (.versionSet(.range("2.0.0-next.1" ..< "3.0.0")), .specific(["core"])),
+            "logging": (.versionSet(.range("1.0.0" ..< "3.0.0")), .specific(["logging"])),
+            "metadata": (.versionSet(.range("1.0.0" ..< "3.0.0")), .specific(["metadata"])),
+        ])
+
+        await AssertResult(resolver.solve(constraints: dependencies), [
+            ("core", .version("2.0.0-next.1")),
+            ("logging", .version("1.0.0")),
+            ("metadata", .version("1.0.0")),
+        ])
+    }
 }
 
 fileprivate extension ResolvedPackagesStore.ResolutionState {
