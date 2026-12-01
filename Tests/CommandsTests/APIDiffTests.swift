@@ -505,6 +505,28 @@ struct APIDiffTests {
     }
 
     @Test(
+        .issue("https://github.com/swiftlang/swift-package-manager/issues/10868", relationship: .verifies),
+        .requiresAPIDigester,
+        .tags(
+            .Feature.Command.Package.DiagnoseApiBreakingChanges,
+        ),
+        arguments: SupportedBuildSystemOnAllPlatforms,
+    )
+    func testAPIDiffWithDiagnosticOutsideSourceFile(buildSystem: BuildSystemProvider.Kind) async throws {
+        // The digester can report diagnostics located in a generated buffer named
+        // after a declaration (e.g. 'Swift.AnyHashable') rather than in a file.
+        try await fixture(name: "Miscellaneous/APIDiff/NonFileDiagnosticLocation") { fixturePath in
+            initGitRepo(fixturePath, tag: "1.2.3", addFile: false)
+            let (output, _) = try await execute(
+                ["diagnose-api-breaking-changes", "1.2.3"],
+                packagePath: fixturePath,
+                buildSystem: buildSystem,
+            )
+            #expect(output.contains("No breaking changes detected in Lib"))
+        }
+    }
+
+    @Test(
         .requiresAPIDigester,
         .tags(
             .Feature.Command.Package.DiagnoseApiBreakingChanges,

@@ -383,10 +383,15 @@ struct APIDiff: AsyncSwiftCommand {
         observabilityScope: ObservabilityScope
     ) throws {
         for diagnostic in comparisonResult.otherDiagnostics {
-            let metadata = try diagnostic.location.map { location -> ObservabilityMetadata in
+            let metadata = diagnostic.location.flatMap { location -> ObservabilityMetadata? in
+                // The digester can locate diagnostics in a generated buffer named after a
+                // declaration (e.g. 'Swift.AnyHashable') instead of a file; emit those without a location.
+                guard let path = try? Basics.AbsolutePath(validating: location.filename) else {
+                    return nil
+                }
                 var metadata = ObservabilityMetadata()
                 metadata.fileLocation = .init(
-                    try .init(validating: location.filename),
+                    path,
                     line: location.line < Int.max ? Int(location.line) : .none
                 )
                 return metadata
